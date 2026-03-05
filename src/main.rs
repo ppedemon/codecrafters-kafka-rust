@@ -1,22 +1,21 @@
-#![allow(unused_imports)]
-use std::net::TcpListener;
+use anyhow::Result;
+use tokio::net::{TcpListener, TcpStream};
 
-fn main() {
-    // You can use print statements as follows for debugging, they'll be visible when running tests.
-    println!("Logs from your program will appear here!");
+#[tokio::main]
+async fn main() -> Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:9092").await?;
+    loop {
+        let (socket, _) = listener.accept().await?;
+        tokio::spawn(async move {
+            if let Err(e) = process(socket).await {
+                println!("Failed to process incoming connection: {:?}", e);
+            }
+        });
+    }
+}
 
-    // TODO: Uncomment the code below to pass the first stage
-    //
-    // let listener = TcpListener::bind("127.0.0.1:9092").unwrap();
-    //
-    // for stream in listener.incoming() {
-    //     match stream {
-    //         Ok(_stream) => {
-    //             println!("accepted new connection");
-    //         }
-    //         Err(e) => {
-    //             println!("error: {}", e);
-    //         }
-    //     }
-    // }
+async fn process(_: TcpStream) -> Result<()> {
+    // TODO Implement
+    println!("accepted new connection");
+    Ok(())
 }
