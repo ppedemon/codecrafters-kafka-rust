@@ -1,5 +1,5 @@
 use anyhow::Result;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::{io::AsyncWriteExt, net::{TcpListener, TcpStream}};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -14,8 +14,11 @@ async fn main() -> Result<()> {
     }
 }
 
-async fn process(_: TcpStream) -> Result<()> {
-    // TODO Implement
-    println!("accepted new connection");
+async fn process(mut socket: TcpStream) -> Result<()> {
+    let header = 7u32.to_be_bytes();
+    let size = header.len() as u32;
+    socket.write_u32(size).await?;
+    socket.write_all(&header).await?;
+    socket.flush().await?;
     Ok(())
 }
