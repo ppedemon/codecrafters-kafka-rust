@@ -1,5 +1,12 @@
 use anyhow::Result;
-use tokio::{io::AsyncWriteExt, net::{TcpListener, TcpStream}};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+};
+
+use crate::proto::{Request, Response, ResponseHeader};
+
+mod proto;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -15,10 +22,22 @@ async fn main() -> Result<()> {
 }
 
 async fn process(mut socket: TcpStream) -> Result<()> {
-    let header = 7u32.to_be_bytes();
-    let size = header.len() as u32;
-    socket.write_u32(size).await?;
-    socket.write_all(&header).await?;
+    let request = read_request(&mut socket).await?;
+    let response = Response {
+        header: ResponseHeader {
+            correlation_id: request.header.correlation_id,
+        },
+    };
+    socket.write_all(&response.to_bytes()).await?;
     socket.flush().await?;
     Ok(())
+}
+
+async fn read_request(socket: &mut TcpStream) -> Result<proto::Request> {
+    let mut buf = [0u8; 4];
+    socket.read_exact(&mut buf).await?;
+    let length = u32::from_be_bytes(buf) as usize;
+    let mut buf = vec![0u8; length];
+    socket.read_exact(&mut buf).await?;
+    Request::from_bytes(&buf)
 }
