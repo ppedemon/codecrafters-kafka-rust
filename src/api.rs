@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 
 use crate::{
     api::api_versions::{ApiVersionsRequest, ApiVersionsResponse},
@@ -37,5 +37,6 @@ pub fn read_request(api_key: i16, buf: &[u8]) -> Result<Request> {
             let (req, _) = api_versions::ApiVersionsRequest::deserialize(buf)?;
             Ok(Request::ApiVersions(req))
         }
+        _ => Err(anyhow!("unsupported api key: {}", api_key)),
     }
 }

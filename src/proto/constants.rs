@@ -16,4 +16,5 @@ impl ErrorCode {
 #[derive(TryFromPrimitive)]
 pub enum ApiKey {
     ApiVersions = 18,
+    DescribeTopicPartitions = 75,
 }

@@ -65,12 +65,20 @@ impl ApiVersionsRequest {
         Ok(ApiVersionsResponse {
             header,
             error_code,
-            api_keys: CompactArray::NonNull(vec![ApiKey {
-                api_key: constants::ApiKey::ApiVersions as i16,
-                min_version: 0,
-                max_version: 4,
-                tag_buffer: TaggedFields::default(),
-            }]),
+            api_keys: CompactArray::NonNull(vec![
+                ApiKey {
+                    api_key: constants::ApiKey::ApiVersions as i16,
+                    min_version: 0,
+                    max_version: 4,
+                    tag_buffer: TaggedFields::default(),
+                },
+                ApiKey {
+                    api_key: constants::ApiKey::DescribeTopicPartitions as i16,
+                    min_version: 0,
+                    max_version: 0,
+                    tag_buffer: TaggedFields::default(),
+                },
+            ]),
             throttle_time_ms: 0,
             tag_buffer: TaggedFields::default(),
         })
