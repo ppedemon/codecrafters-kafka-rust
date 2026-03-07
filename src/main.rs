@@ -3,7 +3,7 @@ use tokio::net::TcpListener;
 
 mod api;
 mod client;
-mod header;
+mod proto;
 
 use crate::client::Client;
 
@@ -13,7 +13,7 @@ async fn main() -> Result<()> {
     loop {
         let (socket, _) = listener.accept().await?;
         tokio::spawn(async move {
-            let mut client = Client::from(socket);
+            let mut client = Client::new(socket);
             if let Err(e) = client.run().await {
                 println!("client session stopped: {:?}", e);
             }

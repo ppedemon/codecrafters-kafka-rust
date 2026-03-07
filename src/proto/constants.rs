@@ -1,0 +1,19 @@
+use num_enum::TryFromPrimitive;
+
+#[repr(i16)]
+pub enum ErrorCode {
+    Ok = 0,
+    UnsupportedVersion = 35,
+}
+
+impl ErrorCode {
+    pub fn as_i16(self) -> i16 {
+        self as i16
+    }
+}
+
+#[repr(i16)]
+#[derive(TryFromPrimitive)]
+pub enum ApiKey {
+    ApiVersions = 18,
+}
