@@ -1,24 +1,46 @@
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 
 use crate::{
-    api::api_versions::{ApiVersionsRequest, ApiVersionsResponse},
+    api::{
+        api_versions::{ApiVersionsRequest, ApiVersionsResponse},
+        describe_topics::{DescribeTopicPartitionsRequest, DescribeTopicPartitionsResponse},
+    },
     proto::{Deserializable, Serializable, constants::ApiKey},
 };
 
 mod api_versions;
+mod describe_topics;
 
 pub enum Request {
     ApiVersions(ApiVersionsRequest),
+    DescribeTopicPartitions(DescribeTopicPartitionsRequest),
 }
 
 pub enum Response {
     ApiVersions(ApiVersionsResponse),
+    DescribeTopicPartitions(DescribeTopicPartitionsResponse),
 }
 
 impl Request {
+    pub fn read(api_key: i16, buf: &[u8]) -> Result<Self> {
+        match ApiKey::try_from(api_key).with_context(|| format!("invalid api_key: {}", api_key))? {
+            ApiKey::ApiVersions => {
+                let (req, _) = api_versions::ApiVersionsRequest::deserialize(buf)?;
+                Ok(Self::ApiVersions(req))
+            }
+            ApiKey::DescribeTopicPartitions => {
+                let (req, _) = describe_topics::DescribeTopicPartitionsRequest::deserialize(buf)?;
+                Ok(Self::DescribeTopicPartitions(req))
+            }
+        }
+    }
+
     pub async fn exec(&self) -> Result<Response> {
         match self {
-            Request::ApiVersions(req) => req.exec().await.map(Response::ApiVersions),
+            Request::ApiVersions(req) => Ok(Response::ApiVersions(req.exec().await?)),
+            Request::DescribeTopicPartitions(req) => {
+                Ok(Response::DescribeTopicPartitions(req.exec().await?))
+            }
         }
     }
 }
@@ -27,16 +49,7 @@ impl Response {
     pub fn serialize(&self, out: &mut Vec<u8>) {
         match self {
             Response::ApiVersions(resp) => resp.serialize(out),
+            Response::DescribeTopicPartitions(resp) => resp.serialize(out),
         }
-    }
-}
-
-pub fn read_request(api_key: i16, buf: &[u8]) -> Result<Request> {
-    match ApiKey::try_from(api_key).with_context(|| format!("invalid api_key: {}", api_key))? {
-        ApiKey::ApiVersions => {
-            let (req, _) = api_versions::ApiVersionsRequest::deserialize(buf)?;
-            Ok(Request::ApiVersions(req))
-        }
-        _ => Err(anyhow!("unsupported api key: {}", api_key)),
     }
 }

@@ -32,7 +32,7 @@ impl Client {
             self.socket.read_exact(&mut self.read_buf).await?;
             let (api_key, _) = i16::deserialize(&self.read_buf[0..2])?;
 
-            let request = api::read_request(api_key, &self.read_buf)?;
+            let request = api::Request::read(api_key, &self.read_buf)?;
             let response = request.exec().await?;
 
             self.write_buf.clear();

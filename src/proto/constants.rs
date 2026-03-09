@@ -3,6 +3,7 @@ use num_enum::TryFromPrimitive;
 #[repr(i16)]
 pub enum ErrorCode {
     Ok = 0,
+    UnknownTopicPartition = 3,
     UnsupportedVersion = 35,
 }
 

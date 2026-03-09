@@ -1,4 +1,5 @@
 use anyhow::Result;
+use uuid::Uuid;
 
 use crate::proto::int::UvInt;
 
@@ -14,6 +15,7 @@ pub trait Deserializable: Sized {
     fn deserialize(buf: &[u8]) -> Result<(Self, &[u8])>;
 }
 
+#[derive(Debug)]
 pub enum CompactArray<T> {
     Null,
     NonNull(Vec<T>),
@@ -52,6 +54,23 @@ impl<T: Deserializable> Deserializable for CompactArray<T> {
     }
 }
 
+impl Serializable for String {
+    fn serialize(&self, out: &mut Vec<u8>) {
+        let bytes = self.as_bytes();
+        (bytes.len() as i16).serialize(out);
+        out.extend_from_slice(bytes);
+    }
+}
+
+impl Deserializable for String {
+    fn deserialize(buf: &[u8]) -> Result<(Self, &[u8])> {
+        let (len, rest) = i16::deserialize(buf)?;
+        let s = String::from_utf8(rest[0..len as usize].to_vec())?;
+        Ok((s, &rest[len as usize..]))
+    }
+}
+
+#[derive(Clone, Debug)]
 pub enum CompactString {
     Null,
     NonNull(String),
@@ -82,6 +101,7 @@ impl Deserializable for CompactString {
     }
 }
 
+#[derive(Debug)]
 pub struct TaggedFields {
     fields: Vec<(usize, Vec<u8>)>,
 }
@@ -115,5 +135,31 @@ impl Deserializable for TaggedFields {
             slice = &rest[len.0 as usize..];
         }
         Ok((TaggedFields { fields }, slice))
+    }
+}
+
+impl Serializable for uuid::Uuid {
+    fn serialize(&self, out: &mut Vec<u8>) {
+        let bytes = self.as_bytes();
+        out.extend_from_slice(bytes);
+    }
+}
+
+impl Deserializable for uuid::Uuid {
+    fn deserialize(buf: &[u8]) -> Result<(Self, &[u8])> {
+        let uuid = Uuid::from_bytes(buf[0..16].try_into()?);
+        Ok((uuid, &buf[16..]))
+    }
+}
+
+impl Serializable for bool {
+    fn serialize(&self, out: &mut Vec<u8>) {
+        out.push(*self as u8);
+    }
+}
+
+impl Deserializable for bool {
+    fn deserialize(buf: &[u8]) -> Result<(Self, &[u8])> {
+        Ok((buf[0] != 0, &buf[1..]))
     }
 }
