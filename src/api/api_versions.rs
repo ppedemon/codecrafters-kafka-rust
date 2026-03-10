@@ -78,6 +78,12 @@ impl ApiVersionsRequest {
                     max_version: 0,
                     tag_buffer: TaggedFields::default(),
                 },
+                ApiKey {
+                    api_key: constants::ApiKey::Fetch as i16,
+                    min_version: 0,
+                    max_version: 16,
+                    tag_buffer: TaggedFields::default(),
+                }
             ]),
             throttle_time_ms: 0,
             tag_buffer: TaggedFields::default(),

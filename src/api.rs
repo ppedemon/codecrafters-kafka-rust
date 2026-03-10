@@ -33,6 +33,7 @@ impl Request {
                 let (req, _) = describe_topics::DescribeTopicPartitionsRequest::deserialize(buf)?;
                 Ok(Self::DescribeTopicPartitions(req))
             }
+            _ => Err(anyhow::anyhow!("unimplemented api key: {}", api_key)),
         }
     }
 
