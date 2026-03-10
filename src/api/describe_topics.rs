@@ -1,9 +1,12 @@
+use anyhow::Result;
+
+use crate::broker::Broker;
+use crate::metadata::{self, PartitionRecord};
 use crate::proto::{
     CompactArray, CompactString, Deserializable, Serializable, TaggedFields,
     constants::ErrorCode,
     header::{RequestHeaderV2, ResponseHeaderV1},
 };
-use anyhow::Result;
 
 #[allow(dead_code)]
 #[derive(Debug)]
@@ -50,42 +53,87 @@ impl Deserializable for DescribeTopicPartitionsRequest {
 }
 
 impl DescribeTopicPartitionsRequest {
-    pub async fn exec(&self) -> Result<DescribeTopicPartitionsResponse> {
-        let topic_metadata = match &self.topics {
-            CompactArray::Null => CompactArray::Null,
-            CompactArray::NonNull(topic_names) => {
-                let topic_meta = topic_names
-                    .iter()
-                    .map(|topic_name| TopicMetadata {
-                        error_code: ErrorCode::UnknownTopicPartition.as_i16(),
-                        topic_name: topic_name.topic_name.clone(),
-                        topic_id: uuid::Uuid::from_bytes([0u8; 16]),
-                        is_internal: false,
-                        partitions: CompactArray::NonNull(vec![]),
-                        topic_authorized_partitions: 0,
-                        tag_buffer: TaggedFields::default(),
-                    })
-                    .collect();
-                CompactArray::NonNull(topic_meta)
+    pub async fn exec(&self, broker: &Broker) -> Result<DescribeTopicPartitionsResponse> {
+        match &self.topics {
+            CompactArray::Null => Ok(DescribeTopicPartitionsResponse::empty(
+                self.header.correlation_id,
+            )),
+            CompactArray::NonNull(topics) if topics.is_empty() => Ok(
+                DescribeTopicPartitionsResponse::empty(self.header.correlation_id),
+            ),
+            CompactArray::NonNull(topics) => {
+                let metadata = metadata::Metadata::new(&broker.metadata_log_path).await?;
+                let mut topic_metadata = Vec::with_capacity(topics.len());
+                for topic in topics {
+                    match &topic.topic_name {
+                        CompactString::Null => topic_metadata.push(TopicMetadata::invalid()),
+                        CompactString::NonNull(topic_name) => {
+                            if let Some(topic_uuid) = metadata.get_topic_uuid(topic_name) {
+                                let partitions: Vec<_> = metadata
+                                    .get_topic_partitions(topic_name)
+                                    .iter()
+                                    .map(PartitionMetadata::from)
+                                    .collect();
+                                topic_metadata
+                                    .push(TopicMetadata::new(topic_name, topic_uuid, partitions));
+                            } else {
+                                topic_metadata.push(TopicMetadata::not_found(topic_name))
+                            }
+                        }
+                    }
+                }
+                Ok(DescribeTopicPartitionsResponse::new(
+                    self.header.correlation_id,
+                    topic_metadata,
+                ))
             }
-        };
-        Ok(DescribeTopicPartitionsResponse {
-            header: ResponseHeaderV1 {
-                correlation_id: self.header.correlation_id,
-                tag_buffer: TaggedFields::default(),
-            },
-            throttle_time_ms: 0,
-            topics: topic_metadata,
-            next_cursor: -1,
-            tag_buffer: TaggedFields::default(),
-        })
+        }
     }
 }
 
-pub struct PartitionMetadata {}
+pub struct PartitionMetadata {
+    error_code: i16,
+    partition_index: i32,
+    leader_id: i32,
+    leader_epoch: i32,
+    replica_nodes: CompactArray<i32>,
+    isr_nodes: CompactArray<i32>,
+    eligible_leader_replicas: CompactArray<i32>,
+    last_known_elr: CompactArray<i32>,
+    offline_replicas: CompactArray<i32>,
+    tag_buffer: TaggedFields,
+}
 
 impl Serializable for PartitionMetadata {
-    fn serialize(&self, _: &mut Vec<u8>) {}
+    fn serialize(&self, out: &mut Vec<u8>) {
+        self.error_code.serialize(out);
+        self.partition_index.serialize(out);
+        self.leader_id.serialize(out);
+        self.leader_epoch.serialize(out);
+        self.replica_nodes.serialize(out);
+        self.isr_nodes.serialize(out);
+        self.eligible_leader_replicas.serialize(out);
+        self.last_known_elr.serialize(out);
+        self.offline_replicas.serialize(out);
+        self.tag_buffer.serialize(out);
+    }
+}
+
+impl PartitionMetadata {
+    fn from(value: &PartitionRecord) -> Self {
+        Self {
+            error_code: ErrorCode::Ok.as_i16(),
+            partition_index: value.partition_id as i32,
+            leader_id: value.leader as i32,
+            leader_epoch: value.leader_epoch as i32,
+            replica_nodes: value.replicas.clone(),
+            isr_nodes: value.in_sync_replicas.clone(),
+            eligible_leader_replicas: CompactArray::NonNull(vec![]),
+            last_known_elr: CompactArray::NonNull(vec![]),
+            offline_replicas: CompactArray::NonNull(vec![]),
+            tag_buffer: TaggedFields::default(),
+        }
+    }
 }
 
 pub struct TopicMetadata {
@@ -110,6 +158,48 @@ impl Serializable for TopicMetadata {
     }
 }
 
+impl TopicMetadata {
+    pub fn invalid() -> Self {
+        Self {
+            error_code: ErrorCode::InvalidRequest.as_i16(),
+            topic_name: CompactString::Null,
+            topic_id: uuid::Uuid::from_bytes([0u8; 16]),
+            is_internal: false,
+            partitions: CompactArray::NonNull(vec![]),
+            topic_authorized_partitions: 0,
+            tag_buffer: TaggedFields::default(),
+        }
+    }
+
+    pub fn not_found(topic_name: &str) -> Self {
+        Self {
+            error_code: ErrorCode::UnknownTopicPartition.as_i16(),
+            topic_name: CompactString::NonNull(topic_name.to_string()),
+            topic_id: uuid::Uuid::from_bytes([0u8; 16]),
+            is_internal: false,
+            partitions: CompactArray::NonNull(vec![]),
+            topic_authorized_partitions: 0,
+            tag_buffer: TaggedFields::default(),
+        }
+    }
+
+    pub fn new(
+        topic_name: &str,
+        topic_id: &uuid::Uuid,
+        partitions: Vec<PartitionMetadata>,
+    ) -> Self {
+        Self {
+            error_code: ErrorCode::Ok.as_i16(),
+            topic_name: CompactString::NonNull(topic_name.to_string()),
+            topic_id: *topic_id,
+            is_internal: false,
+            partitions: CompactArray::NonNull(partitions),
+            topic_authorized_partitions: 0,
+            tag_buffer: TaggedFields::default(),
+        }
+    }
+}
+
 pub struct DescribeTopicPartitionsResponse {
     header: ResponseHeaderV1,
     throttle_time_ms: i32,
@@ -125,5 +215,33 @@ impl Serializable for DescribeTopicPartitionsResponse {
         self.topics.serialize(out);
         self.next_cursor.serialize(out);
         self.tag_buffer.serialize(out);
+    }
+}
+
+impl DescribeTopicPartitionsResponse {
+    fn empty(correlation_id: i32) -> Self {
+        Self {
+            header: ResponseHeaderV1 {
+                correlation_id,
+                tag_buffer: TaggedFields::default(),
+            },
+            throttle_time_ms: 0,
+            topics: CompactArray::NonNull(vec![]),
+            next_cursor: -1,
+            tag_buffer: TaggedFields::default(),
+        }
+    }
+
+    fn new(correlation_id: i32, topic_metadata: Vec<TopicMetadata>) -> Self {
+        Self {
+            header: ResponseHeaderV1 {
+                correlation_id,
+                tag_buffer: TaggedFields::default(),
+            },
+            throttle_time_ms: 0,
+            topics: CompactArray::NonNull(topic_metadata),
+            next_cursor: -1,
+            tag_buffer: TaggedFields::default(),
+        }
     }
 }

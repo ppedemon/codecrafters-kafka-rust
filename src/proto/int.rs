@@ -64,6 +64,37 @@ impl Deserializable for i64 {
     }
 }
 
+impl Serializable for u8 {
+    fn serialize(&self, out: &mut Vec<u8>) {
+        out.push(*self);
+    }
+}
+
+impl Deserializable for u8 {
+    fn deserialize(buf: &[u8]) -> anyhow::Result<(Self, &[u8])> {
+        if buf.is_empty() {
+            anyhow::bail!("unable to extract u32");
+        }
+        Ok((buf[0], &buf[1..]))
+    }
+}
+
+impl Serializable for u16 {
+    fn serialize(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.to_be_bytes());
+    }
+}
+
+impl Deserializable for u16 {
+    fn deserialize(buf: &[u8]) -> anyhow::Result<(Self, &[u8])> {
+        if buf.len() < 2 {
+            anyhow::bail!("unable to extract u32");
+        }
+        let slice: [u8; 2] = buf[0..2].try_into()?;
+        Ok((u16::from_be_bytes(slice), &buf[2..]))
+    }
+}
+
 impl Serializable for u32 {
     fn serialize(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_be_bytes());
@@ -128,6 +159,49 @@ impl Deserializable for UvInt {
         }
         anyhow::bail!("invalid unsigned varint")
     }
+}
+
+#[derive(Debug)]
+pub struct SvInt(pub i64);
+
+impl Serializable for SvInt {
+    fn serialize(&self, out: &mut Vec<u8>) {
+        let mut z_enc = zigzag_encode(self.0);
+        while z_enc >= 0x80 {
+            out.push((z_enc as u8) | 0x80);
+            z_enc >>= 7;
+        }
+        out.push(z_enc as u8);
+    }
+}
+
+impl Deserializable for SvInt {
+    fn deserialize(buf: &[u8]) -> Result<(Self, &[u8])> {
+        let mut value = 0u64;
+        let mut shift = 0;
+
+        for (i, &byte) in buf.iter().enumerate() {
+            let bits = (byte & 0x7f) as u64;
+            value |= bits << shift;
+            if byte & 0x80 == 0 {
+                return Ok((SvInt(zigzag_decode(value)), &buf[i + 1..]));
+            }
+            shift += 7;
+            if shift >= 64 {
+                return Err(anyhow::anyhow!("Signed var int overflow: {:?}", buf))
+            }
+        }
+
+        Err(anyhow::anyhow!("Invalid signed var int: {:?}", buf))
+    }
+}
+
+fn zigzag_encode(n: i64) -> u64 {
+    ((n << 1) ^ (n >> 63)) as u64
+}
+
+fn zigzag_decode(n: u64) -> i64 {
+    ((n >> 1) as i64) ^ (-((n & 1) as i64))
 }
 
 #[cfg(test)]

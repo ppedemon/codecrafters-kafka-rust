@@ -5,6 +5,7 @@ use tokio::{
 };
 
 use crate::api;
+use crate::broker::Broker;
 use crate::proto::Deserializable;
 
 pub struct Client {
@@ -22,7 +23,7 @@ impl Client {
         }
     }
 
-    pub async fn run(&mut self) -> Result<()> {
+    pub async fn run(&mut self, broker: &Broker) -> Result<()> {
         loop {
             self.read_buf.resize(4, 0);
             self.socket.read_exact(&mut self.read_buf[0..4]).await?;
@@ -33,7 +34,7 @@ impl Client {
             let (api_key, _) = i16::deserialize(&self.read_buf[0..2])?;
 
             let request = api::Request::read(api_key, &self.read_buf)?;
-            let response = request.exec().await?;
+            let response = request.exec(broker).await?;
 
             self.write_buf.clear();
             response.serialize(&mut self.write_buf);

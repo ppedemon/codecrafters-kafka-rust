@@ -5,6 +5,7 @@ pub enum ErrorCode {
     Ok = 0,
     UnknownTopicPartition = 3,
     UnsupportedVersion = 35,
+    InvalidRequest = 42,
 }
 
 impl ErrorCode {

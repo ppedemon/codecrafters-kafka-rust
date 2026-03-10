@@ -15,7 +15,7 @@ pub trait Deserializable: Sized {
     fn deserialize(buf: &[u8]) -> Result<(Self, &[u8])>;
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum CompactArray<T> {
     Null,
     NonNull(Vec<T>),

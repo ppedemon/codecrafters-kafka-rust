@@ -5,6 +5,7 @@ use crate::{
         api_versions::{ApiVersionsRequest, ApiVersionsResponse},
         describe_topics::{DescribeTopicPartitionsRequest, DescribeTopicPartitionsResponse},
     },
+    broker::Broker,
     proto::{Deserializable, Serializable, constants::ApiKey},
 };
 
@@ -35,11 +36,11 @@ impl Request {
         }
     }
 
-    pub async fn exec(&self) -> Result<Response> {
+    pub async fn exec(&self, broker: &Broker) -> Result<Response> {
         match self {
             Request::ApiVersions(req) => Ok(Response::ApiVersions(req.exec().await?)),
             Request::DescribeTopicPartitions(req) => {
-                Ok(Response::DescribeTopicPartitions(req.exec().await?))
+                Ok(Response::DescribeTopicPartitions(req.exec(broker).await?))
             }
         }
     }
