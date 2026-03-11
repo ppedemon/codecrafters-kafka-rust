@@ -193,9 +193,9 @@ impl Metadata {
         self.topics.get(name)
     }
 
-    pub fn get_topic_partitions(&self, name: &str) -> &[PartitionRecord] {
-        self.get_topic_uuid(name)
-            .and_then(|uuid| self.partitions.get(uuid))
+    pub fn get_topic_partitions(&self, topic_id: &uuid::Uuid) -> &[PartitionRecord] {
+        self.partitions
+            .get(topic_id)
             .map(|v| &**v)
             .unwrap_or_default()
     }

@@ -2,6 +2,7 @@
 
 use crate::{
     broker::Broker,
+    metadata,
     proto::{
         CompactArray, CompactString, Deserializable, Serializable, TaggedFields,
         constants::ErrorCode,
@@ -177,6 +178,12 @@ impl ResponsePartition {
             tag_buffer: TaggedFields::default(),
         }
     }
+
+    pub fn empty() -> Self {
+        let mut p = Self::not_found();
+        p.error_code = ErrorCode::Ok.as_i16();
+        p
+    }
 }
 
 struct Response {
@@ -198,6 +205,14 @@ impl Response {
         Self {
             topic_id: *topic_id,
             partitions: CompactArray::NonNull(vec![ResponsePartition::not_found()]),
+            tag_buffer: TaggedFields::default(),
+        }
+    }
+
+    fn empty(topic_id: &uuid::Uuid) -> Self {
+        Self {
+            topic_id: *topic_id,
+            partitions: CompactArray::NonNull(vec![ResponsePartition::empty()]),
             tag_buffer: TaggedFields::default(),
         }
     }
@@ -237,7 +252,7 @@ impl FetchResponse {
 }
 
 impl FetchRequest {
-    pub async fn exec(&self, _: &Broker) -> Result<FetchResponse> {
+    pub async fn exec(&self, broker: &Broker) -> Result<FetchResponse> {
         let CompactArray::NonNull(topics) = &self.topics else {
             return Ok(FetchResponse::invalid(self.header.correlation_id));
         };
@@ -247,9 +262,27 @@ impl FetchRequest {
             tag_buffer: TaggedFields::default(),
         };
 
+        if topics.is_empty() {
+            return Ok(FetchResponse {
+                header,
+                throttle_time_ms: 0,
+                error_code: ErrorCode::Ok.as_i16(),
+                session_id: 0,
+                responses: CompactArray::NonNull(vec![]),
+                tag_buffer: TaggedFields::default(),
+            });
+        }
+
+        let metadata = metadata::Metadata::new(&broker.metadata_log_path).await?;
+        
         let mut responses = Vec::with_capacity(topics.len());
         for topic in topics {
-            responses.push(Response::not_found(&topic.topic_id));
+            let partitions = metadata.get_topic_partitions(&topic.topic_id);
+            if partitions.is_empty() {
+                responses.push(Response::not_found(&topic.topic_id))
+            } else {
+                responses.push(Response::empty(&topic.topic_id))
+            }
         }
 
         Ok(FetchResponse {

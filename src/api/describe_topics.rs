@@ -70,7 +70,7 @@ impl DescribeTopicPartitionsRequest {
                         CompactString::NonNull(topic_name) => {
                             if let Some(topic_uuid) = metadata.get_topic_uuid(topic_name) {
                                 let partitions: Vec<_> = metadata
-                                    .get_topic_partitions(topic_name)
+                                    .get_topic_partitions(topic_uuid)
                                     .iter()
                                     .map(PartitionMetadata::from)
                                     .collect();
