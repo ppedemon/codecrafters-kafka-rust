@@ -4,6 +4,7 @@ use crate::{
     api::{
         api_versions::{ApiVersionsRequest, ApiVersionsResponse},
         describe_topics::{DescribeTopicPartitionsRequest, DescribeTopicPartitionsResponse},
+        fetch::{FetchRequest, FetchResponse},
     },
     broker::Broker,
     proto::{Deserializable, Serializable, constants::ApiKey},
@@ -11,15 +12,18 @@ use crate::{
 
 mod api_versions;
 mod describe_topics;
+mod fetch;
 
 pub enum Request {
     ApiVersions(ApiVersionsRequest),
     DescribeTopicPartitions(DescribeTopicPartitionsRequest),
+    Fetch(FetchRequest),
 }
 
 pub enum Response {
     ApiVersions(ApiVersionsResponse),
     DescribeTopicPartitions(DescribeTopicPartitionsResponse),
+    Fetch(FetchResponse),
 }
 
 impl Request {
@@ -33,7 +37,10 @@ impl Request {
                 let (req, _) = describe_topics::DescribeTopicPartitionsRequest::deserialize(buf)?;
                 Ok(Self::DescribeTopicPartitions(req))
             }
-            _ => Err(anyhow::anyhow!("unimplemented api key: {}", api_key)),
+            ApiKey::Fetch => {
+                let (req, _) = fetch::FetchRequest::deserialize(buf)?;
+                Ok(Self::Fetch(req))
+            }
         }
     }
 
@@ -43,6 +50,7 @@ impl Request {
             Request::DescribeTopicPartitions(req) => {
                 Ok(Response::DescribeTopicPartitions(req.exec(broker).await?))
             }
+            Request::Fetch(req) => Ok(Response::Fetch(req.exec(broker).await?)),
         }
     }
 }
@@ -50,8 +58,9 @@ impl Request {
 impl Response {
     pub fn serialize(&self, out: &mut Vec<u8>) {
         match self {
-            Response::ApiVersions(resp) => resp.serialize(out),
-            Response::DescribeTopicPartitions(resp) => resp.serialize(out),
+            Response::ApiVersions(r) => r.serialize(out),
+            Response::DescribeTopicPartitions(r) => r.serialize(out),
+            Response::Fetch(r) => r.serialize(out),
         }
     }
 }
