@@ -82,6 +82,11 @@ impl DescribeTopicPartitionsRequest {
                         }
                     }
                 }
+                topic_metadata.sort_by(|a, b| {
+                    let a_name = a.topic_name.inner().unwrap_or_default();
+                    let b_name = b.topic_name.inner().unwrap_or_default();
+                    a_name.cmp(b_name)
+                });
                 Ok(DescribeTopicPartitionsResponse::new(
                     self.header.correlation_id,
                     topic_metadata,

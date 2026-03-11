@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use crate::{
     broker::Broker,
     proto::{
@@ -161,15 +163,43 @@ impl Serializable for ResponsePartition {
     }
 }
 
+impl ResponsePartition {
+    pub fn not_found() -> Self {
+        Self {
+            partition_index: 0,
+            error_code: ErrorCode::UnknownTopicId.as_i16(),
+            high_watermark: 0,
+            last_stable_offset: 0,
+            log_start_offset: 0,
+            aborted_transactions: CompactArray::NonNull(vec![]),
+            preferred_read_replica: 0,
+            records: CompactArray::NonNull(vec![]),
+            tag_buffer: TaggedFields::default(),
+        }
+    }
+}
+
 struct Response {
     topic_id: uuid::Uuid,
     partitions: CompactArray<ResponsePartition>,
+    tag_buffer: TaggedFields,
 }
 
 impl Serializable for Response {
     fn serialize(&self, out: &mut Vec<u8>) {
         self.topic_id.serialize(out);
         self.partitions.serialize(out);
+        self.tag_buffer.serialize(out);
+    }
+}
+
+impl Response {
+    fn not_found(topic_id: &uuid::Uuid) -> Self {
+        Self {
+            topic_id: *topic_id,
+            partitions: CompactArray::NonNull(vec![ResponsePartition::not_found()]),
+            tag_buffer: TaggedFields::default(),
+        }
     }
 }
 
@@ -193,18 +223,41 @@ impl Serializable for FetchResponse {
     }
 }
 
+impl FetchResponse {
+    pub fn invalid(correlation_id: i32) -> Self {
+        Self {
+            header: ResponseHeaderV1::new(correlation_id),
+            throttle_time_ms: 0,
+            error_code: ErrorCode::InvalidRequest.as_i16(),
+            session_id: 0,
+            responses: CompactArray::NonNull(vec![]),
+            tag_buffer: TaggedFields::default(),
+        }
+    }
+}
+
 impl FetchRequest {
     pub async fn exec(&self, _: &Broker) -> Result<FetchResponse> {
+        let CompactArray::NonNull(topics) = &self.topics else {
+            return Ok(FetchResponse::invalid(self.header.correlation_id));
+        };
+
         let header = ResponseHeaderV1 {
             correlation_id: self.header.correlation_id,
             tag_buffer: TaggedFields::default(),
         };
+
+        let mut responses = Vec::with_capacity(topics.len());
+        for topic in topics {
+            responses.push(Response::not_found(&topic.topic_id));
+        }
+
         Ok(FetchResponse {
             header,
             throttle_time_ms: 0,
             error_code: ErrorCode::Ok.as_i16(),
             session_id: 0,
-            responses: CompactArray::NonNull(vec![]),
+            responses: CompactArray::NonNull(responses),
             tag_buffer: TaggedFields::default(),
         })
     }

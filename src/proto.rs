@@ -1,3 +1,5 @@
+use std::ptr::NonNull;
+
 use anyhow::Result;
 use uuid::Uuid;
 
@@ -74,6 +76,15 @@ impl Deserializable for String {
 pub enum CompactString {
     Null,
     NonNull(String),
+}
+
+impl CompactString {
+    pub fn inner(&self) -> Option<&str> {
+        match self {
+            CompactString::Null => None,
+            CompactString::NonNull(s) => Some(s),
+        }
+    }
 }
 
 impl Serializable for CompactString {

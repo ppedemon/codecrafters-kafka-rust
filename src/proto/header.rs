@@ -24,6 +24,15 @@ impl Serializable for ResponseHeaderV1 {
     }
 }
 
+impl ResponseHeaderV1 {
+    pub fn new(correlation_id: i32) -> Self {
+        Self {
+            correlation_id,
+            tag_buffer: TaggedFields::default(),
+        }
+    }
+}
+
 #[allow(dead_code)]
 #[derive(Debug)]
 pub struct RequestHeaderV2 {
