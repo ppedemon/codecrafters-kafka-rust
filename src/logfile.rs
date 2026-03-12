@@ -4,7 +4,7 @@ use anyhow::Result;
 use std::{io::ErrorKind, path::Path};
 use tokio::io::AsyncReadExt;
 
-use crate::proto::{Deserializable, int::SvInt};
+use crate::proto::{Deserializable, Serializable, int::SvInt};
 
 #[derive(Debug)]
 pub struct Record {
@@ -18,6 +18,27 @@ pub struct Record {
     pub value: Vec<u8>,
     header_array_count: SvInt,
     // Omitting headers for now
+}
+
+impl Serializable for Record {
+    fn serialize(&self, out: &mut Vec<u8>) {
+        self.length.serialize(out);
+        self.attributes.serialize(out);
+        self.timestamp_delta.serialize(out);
+        self.offset_delta.serialize(out);
+
+        self.key_length.serialize(out);
+        if self.key.len() > 0 {
+            out.extend_from_slice(&self.key);
+        }
+
+        self.value_length.serialize(out);
+        if self.value.len() > 0 {
+            out.extend_from_slice(&self.value);
+        }
+
+        self.header_array_count.serialize(out); // Should be zero
+    }
 }
 
 impl Deserializable for Record {
@@ -66,6 +87,7 @@ impl Deserializable for Record {
     }
 }
 
+#[derive(Debug, Clone)]
 pub struct RecordBatch {
     base_offset: u64,
     batch_length: u32,
@@ -73,7 +95,7 @@ pub struct RecordBatch {
     magic_byte: u8,
     crc: i32,
     attributes: u16,
-    last_offset_delta: u32,
+    pub last_offset_delta: u32,
     base_timestamp: u64,
     max_timestamp: u64,
     producer_id: i64,
@@ -81,6 +103,25 @@ pub struct RecordBatch {
     base_sequence: i32,
     records_length: u32,
     record_bytes: Vec<u8>,
+}
+
+impl Serializable for RecordBatch {
+    fn serialize(&self, out: &mut Vec<u8>) {
+        self.base_offset.serialize(out);
+        self.batch_length.serialize(out);
+        self.partition_leader_epoch.serialize(out);
+        self.magic_byte.serialize(out);
+        self.crc.serialize(out);
+        self.attributes.serialize(out);
+        self.last_offset_delta.serialize(out);
+        self.base_timestamp.serialize(out);
+        self.max_timestamp.serialize(out);
+        self.producer_id.serialize(out);
+        self.producer_epoch.serialize(out);
+        self.base_sequence.serialize(out);
+        self.records_length.serialize(out);
+        out.extend_from_slice(&self.record_bytes);
+    }
 }
 
 pub struct RecordIter<'a> {

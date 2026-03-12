@@ -135,6 +135,7 @@ enum RecordType {
 pub struct Metadata {
     features: BTreeMap<String, u16>,
     topics: BTreeMap<String, uuid::Uuid>,
+    uuids: BTreeMap<uuid::Uuid, String>,
     partitions: BTreeMap<uuid::Uuid, Vec<PartitionRecord>>,
 }
 
@@ -142,6 +143,7 @@ impl Metadata {
     pub async fn new(path: impl AsRef<Path>) -> Result<Self> {
         let mut features = BTreeMap::<String, u16>::new();
         let mut topics = BTreeMap::<String, uuid::Uuid>::new();
+        let mut uuids = BTreeMap::<uuid::Uuid, String>::new();
         let mut partitions = BTreeMap::<uuid::Uuid, Vec<PartitionRecord>>::new();
 
         let mut log_file = LogFile::from(path).await?;
@@ -168,7 +170,8 @@ impl Metadata {
                                 anyhow::bail!("Found null topic name in metadata")
                             }
                             CompactString::NonNull(name) => {
-                                topics.insert(name, record.topic_uuid);
+                                topics.insert(name.clone(), record.topic_uuid);
+                                uuids.insert(record.topic_uuid, name.clone());
                             }
                         }
                     }
@@ -185,12 +188,17 @@ impl Metadata {
         Ok(Metadata {
             features,
             topics,
+            uuids,
             partitions,
         })
     }
 
     pub fn get_topic_uuid(&self, name: &str) -> Option<&uuid::Uuid> {
         self.topics.get(name)
+    }
+
+    pub fn get_topic_name(&self, topic_id: &uuid::Uuid) -> Option<&String> {
+        self.uuids.get(topic_id)
     }
 
     pub fn get_topic_partitions(&self, topic_id: &uuid::Uuid) -> &[PartitionRecord] {

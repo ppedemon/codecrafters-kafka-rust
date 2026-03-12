@@ -17,8 +17,7 @@ use crate::client::Client;
 async fn main() -> Result<()> {
     let listener = TcpListener::bind("127.0.0.1:9092").await?;
 
-    let broker =
-        Broker::new("/tmp/kraft-combined-logs/__cluster_metadata-0/00000000000000000000.log");
+    let broker = Broker::new("/tmp/kraft-combined-logs");
     let broker = Arc::new(broker);
 
     loop {

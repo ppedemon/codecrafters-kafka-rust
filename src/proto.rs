@@ -77,7 +77,7 @@ pub enum CompactString {
 }
 
 impl CompactString {
-    pub fn inner(&self) -> Option<&str> {
+    pub fn contents(&self) -> Option<&str> {
         match self {
             CompactString::Null => None,
             CompactString::NonNull(s) => Some(s),

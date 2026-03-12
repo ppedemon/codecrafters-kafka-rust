@@ -2,7 +2,7 @@
 
 use crate::{
     broker::Broker,
-    metadata,
+    metadata::Metadata,
     proto::{
         CompactArray, CompactString, Deserializable, Serializable, TaggedFields,
         constants::ErrorCode,
@@ -11,6 +11,7 @@ use crate::{
 };
 use anyhow::Result;
 
+#[derive(Debug)]
 struct Partition {
     partition: i32,
     current_leader_epoch: i32,
@@ -42,6 +43,7 @@ impl Deserializable for Partition {
     }
 }
 
+#[derive(Debug)]
 struct Topic {
     topic_id: uuid::Uuid,
     partitions: CompactArray<Partition>,
@@ -61,6 +63,7 @@ impl Deserializable for Topic {
     }
 }
 
+#[derive(Debug)]
 struct TopicData {
     topic_id: uuid::Uuid,
     partitions: CompactArray<i32>,
@@ -80,6 +83,7 @@ impl Deserializable for TopicData {
     }
 }
 
+#[derive(Debug)]
 pub struct FetchRequest {
     header: RequestHeaderV2,
     max_wait_ms: i32,
@@ -184,6 +188,20 @@ impl ResponsePartition {
         p.error_code = ErrorCode::Ok.as_i16();
         p
     }
+
+    pub fn new(partition_index: i32, records: Vec<u8>) -> Self {
+        Self {
+            partition_index,
+            error_code: ErrorCode::Ok.as_i16(),
+            high_watermark: 0,
+            last_stable_offset: 0,
+            log_start_offset: 0,
+            aborted_transactions: CompactArray::NonNull(vec![]),
+            preferred_read_replica: 0,
+            records: CompactArray::NonNull(records),
+            tag_buffer: TaggedFields::default(),
+        }
+    }
 }
 
 struct Response {
@@ -213,6 +231,14 @@ impl Response {
         Self {
             topic_id: *topic_id,
             partitions: CompactArray::NonNull(vec![ResponsePartition::empty()]),
+            tag_buffer: TaggedFields::default(),
+        }
+    }
+
+    fn new(topic_id: &uuid::Uuid, partitions: Vec<ResponsePartition>) -> Self {
+        Self {
+            topic_id: *topic_id,
+            partitions: CompactArray::NonNull(partitions),
             tag_buffer: TaggedFields::default(),
         }
     }
@@ -273,15 +299,17 @@ impl FetchRequest {
             });
         }
 
-        let metadata = metadata::Metadata::new(&broker.metadata_log_path).await?;
-        
+        let metadata = Metadata::new(&broker.metadata_log_path).await?;
+
+        println!("Request data: {:?}", self);
+
         let mut responses = Vec::with_capacity(topics.len());
         for topic in topics {
-            let partitions = metadata.get_topic_partitions(&topic.topic_id);
-            if partitions.is_empty() {
-                responses.push(Response::not_found(&topic.topic_id))
-            } else {
-                responses.push(Response::empty(&topic.topic_id))
+            match metadata.get_topic_name(&topic.topic_id) {
+                None => responses.push(Response::not_found(&topic.topic_id)),
+                Some(topic_name) => {
+                    responses.push(Self::process_topic(broker, topic_name, topic).await?)
+                }
             }
         }
 
@@ -293,5 +321,31 @@ impl FetchRequest {
             responses: CompactArray::NonNull(responses),
             tag_buffer: TaggedFields::default(),
         })
+    }
+
+    async fn process_topic(broker: &Broker, topic_name: &str, topic: &Topic) -> Result<Response> {
+        match &topic.partitions {
+            CompactArray::Null => Ok(Response::empty(&topic.topic_id)),
+            CompactArray::NonNull(partitions) => {
+                let mut partition_result = Vec::with_capacity(partitions.len());
+                for p in partitions {
+                    partition_result.push(Self::process_partition(broker, topic_name, &p).await?);
+                }
+                Ok(Response::new(&topic.topic_id, partition_result))
+            }
+        }
+    }
+
+    async fn process_partition(
+        broker: &Broker,
+        topic_name: &str,
+        partition: &Partition,
+    ) -> Result<ResponsePartition> {
+        let mut log = broker.get_log(topic_name, partition.partition).await?;
+        let mut bytes = Vec::with_capacity(1024);
+        while let Some(record_batch) = log.next_batch().await? {
+            record_batch.serialize(&mut bytes);
+        }
+        Ok(ResponsePartition::new(partition.partition, bytes))
     }
 }
