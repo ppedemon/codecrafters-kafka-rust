@@ -301,8 +301,6 @@ impl FetchRequest {
 
         let metadata = Metadata::new(&broker.metadata_log_path).await?;
 
-        println!("Request data: {:?}", self);
-
         let mut responses = Vec::with_capacity(topics.len());
         for topic in topics {
             match metadata.get_topic_name(&topic.topic_id) {

@@ -67,21 +67,27 @@ impl ApiVersionsRequest {
             error_code,
             api_keys: CompactArray::NonNull(vec![
                 ApiKey {
-                    api_key: constants::ApiKey::ApiVersions as i16,
+                    api_key: constants::ApiKey::ApiVersions.as_i16(),
                     min_version: 0,
                     max_version: 4,
                     tag_buffer: TaggedFields::default(),
                 },
                 ApiKey {
-                    api_key: constants::ApiKey::DescribeTopicPartitions as i16,
+                    api_key: constants::ApiKey::DescribeTopicPartitions.as_i16(),
                     min_version: 0,
                     max_version: 0,
                     tag_buffer: TaggedFields::default(),
                 },
                 ApiKey {
-                    api_key: constants::ApiKey::Fetch as i16,
+                    api_key: constants::ApiKey::Fetch.as_i16(),
                     min_version: 0,
                     max_version: 16,
+                    tag_buffer: TaggedFields::default(),
+                },
+                ApiKey {
+                    api_key: constants::ApiKey::Produce.as_i16(),
+                    min_version: 0,
+                    max_version: 11,
                     tag_buffer: TaggedFields::default(),
                 }
             ]),

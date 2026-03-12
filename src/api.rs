@@ -41,6 +41,9 @@ impl Request {
                 let (req, _) = fetch::FetchRequest::deserialize(buf)?;
                 Ok(Self::Fetch(req))
             }
+            ApiKey::Produce => {
+                anyhow::bail!("Produce: not there yet")
+            }
         }
     }
 
