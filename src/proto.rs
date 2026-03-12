@@ -35,6 +35,12 @@ impl<T: Serializable> Serializable for CompactArray<T> {
     }
 }
 
+impl<T> CompactArray<T> {
+    pub fn empty() -> Self {
+        Self::NonNull(vec![])
+    }
+}
+
 impl<T: Deserializable> Deserializable for CompactArray<T> {
     fn deserialize(buf: &[u8]) -> Result<(Self, &[u8])> {
         let (len, rest) = UvInt::deserialize(buf)?;
@@ -77,6 +83,10 @@ pub enum CompactString {
 }
 
 impl CompactString {
+    pub fn from(s: String) -> Self {
+        Self::NonNull(s)
+    }
+
     pub fn contents(&self) -> Option<&str> {
         match self {
             CompactString::Null => None,

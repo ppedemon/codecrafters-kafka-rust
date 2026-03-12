@@ -5,6 +5,7 @@ use crate::{
         api_versions::{ApiVersionsRequest, ApiVersionsResponse},
         describe_topics::{DescribeTopicPartitionsRequest, DescribeTopicPartitionsResponse},
         fetch::{FetchRequest, FetchResponse},
+        produce::{ProduceRequest, ProduceResponse},
     },
     broker::Broker,
     proto::{Deserializable, Serializable, constants::ApiKey},
@@ -13,17 +14,20 @@ use crate::{
 mod api_versions;
 mod describe_topics;
 mod fetch;
+mod produce;
 
 pub enum Request {
     ApiVersions(ApiVersionsRequest),
     DescribeTopicPartitions(DescribeTopicPartitionsRequest),
     Fetch(FetchRequest),
+    Produce(ProduceRequest),
 }
 
 pub enum Response {
     ApiVersions(ApiVersionsResponse),
     DescribeTopicPartitions(DescribeTopicPartitionsResponse),
     Fetch(FetchResponse),
+    Produce(ProduceResponse),
 }
 
 impl Request {
@@ -42,7 +46,8 @@ impl Request {
                 Ok(Self::Fetch(req))
             }
             ApiKey::Produce => {
-                anyhow::bail!("Produce: not there yet")
+                let (req, _) = produce::ProduceRequest::deserialize(buf)?;
+                Ok(Self::Produce(req))
             }
         }
     }
@@ -54,6 +59,7 @@ impl Request {
                 Ok(Response::DescribeTopicPartitions(req.exec(broker).await?))
             }
             Request::Fetch(req) => Ok(Response::Fetch(req.exec(broker).await?)),
+            Request::Produce(req) => Ok(Response::Produce(req.exec(broker).await?)),
         }
     }
 }
@@ -64,6 +70,7 @@ impl Response {
             Response::ApiVersions(r) => r.serialize(out),
             Response::DescribeTopicPartitions(r) => r.serialize(out),
             Response::Fetch(r) => r.serialize(out),
+            Response::Produce(r) => r.serialize(out),
         }
     }
 }
