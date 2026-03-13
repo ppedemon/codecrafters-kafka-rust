@@ -146,7 +146,7 @@ impl Metadata {
         let mut uuids = BTreeMap::<uuid::Uuid, String>::new();
         let mut partitions = BTreeMap::<uuid::Uuid, Vec<PartitionRecord>>::new();
 
-        let mut log_file = LogFile::from(path).await?;
+        let mut log_file = LogFile::new_ro(path).await?;
         while let Some(record_batch) = log_file.next_batch().await? {
             for record in record_batch.iter() {
                 let (header, rest) = RecordHeader::deserialize(&record.value)?;

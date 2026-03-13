@@ -339,7 +339,7 @@ impl FetchRequest {
         topic_name: &str,
         partition: &Partition,
     ) -> Result<ResponsePartition> {
-        let mut log = broker.get_log(topic_name, partition.partition).await?;
+        let mut log = broker.get_ro_log(topic_name, partition.partition).await?;
         let mut bytes = Vec::with_capacity(1024);
         while let Some(record_batch) = log.next_batch().await? {
             record_batch.serialize(&mut bytes);

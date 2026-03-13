@@ -1,5 +1,5 @@
-use anyhow::Result;
 use crate::logfile::LogFile;
+use anyhow::Result;
 
 pub struct Broker {
     base_dir: String,
@@ -16,8 +16,19 @@ impl Broker {
         }
     }
 
-    pub async fn get_log(&self, topic_name: &str, partition: i32) -> Result<LogFile> {
-      let file_name = format!("{}/{}-{}/00000000000000000000.log", self.base_dir, topic_name, partition);
-      LogFile::from(file_name).await
+    pub async fn get_ro_log(&self, topic_name: &str, partition: i32) -> Result<LogFile> {
+        let file_name = format!(
+            "{}/{}-{}/00000000000000000000.log",
+            self.base_dir, topic_name, partition
+        );
+        LogFile::new_ro(file_name).await
+    }
+
+    pub async fn get_appendable_log(&self, topic_name: &str, partition: i32) -> Result<LogFile> {
+        let file_name = format!(
+            "{}/{}-{}/00000000000000000000.log",
+            self.base_dir, topic_name, partition
+        );
+        LogFile::new_appendable(file_name).await
     }
 }

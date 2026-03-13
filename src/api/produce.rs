@@ -248,7 +248,11 @@ impl ProduceRequest {
             for partition in partition_data {
                 match metadata.get_single_topic_partition(topic_id, partition.index as u32) {
                     None => partition_responses.push(PartitionResponse::not_found(partition.index)),
-                    Some(_) => partition_responses.push(PartitionResponse::ok(partition.index)),
+                    Some(_) => {
+                        write_record_batch(broker, topic_name, partition.index, &partition.records)
+                            .await?;
+                        partition_responses.push(PartitionResponse::ok(partition.index));
+                    }
                 }
             }
             responses.push(Response::new(topic_name.to_string(), partition_responses));
@@ -256,4 +260,20 @@ impl ProduceRequest {
 
         Ok(ProduceResponse::new(correlation_id, responses))
     }
+}
+
+async fn write_record_batch(
+    broker: &Broker,
+    topic_name: &str,
+    partition_index: i32,
+    record_batch_bytes: &CompactArray<u8>,
+) -> Result<()> {
+    let mut log_file = broker
+        .get_appendable_log(topic_name, partition_index)
+        .await?;
+    match record_batch_bytes {
+        CompactArray::Null => anyhow::bail!("null record batch for topic {}", topic_name),
+        CompactArray::NonNull(bytes) => log_file.append(bytes).await?,
+    }
+    Ok(())
 }

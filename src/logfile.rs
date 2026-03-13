@@ -2,7 +2,10 @@
 
 use anyhow::Result;
 use std::{io::ErrorKind, path::Path};
-use tokio::io::AsyncReadExt;
+use tokio::{
+    fs::OpenOptions,
+    io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
+};
 
 use crate::proto::{Deserializable, Serializable, int::SvInt};
 
@@ -167,8 +170,13 @@ pub struct LogFile {
 }
 
 impl LogFile {
-    pub async fn from(path: impl AsRef<Path>) -> Result<Self> {
+    pub async fn new_ro(path: impl AsRef<Path>) -> Result<Self> {
         let file = tokio::fs::File::open(path).await?;
+        Ok(Self { file })
+    }
+
+    pub async fn new_appendable(path: impl AsRef<Path>) -> Result<Self> {
+        let file = OpenOptions::new().append(true).open(path).await?;
         Ok(Self { file })
     }
 
@@ -211,5 +219,11 @@ impl LogFile {
             records_length,
             record_bytes: rest.to_vec(),
         }))
+    }
+
+    pub async fn append(&mut self, record_batch_bytes: &[u8]) -> Result<()> {
+        self.file.seek(std::io::SeekFrom::End(0)).await?;
+        self.file.write_all(record_batch_bytes).await?;
+        Ok(())
     }
 }
