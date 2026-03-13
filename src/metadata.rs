@@ -207,4 +207,15 @@ impl Metadata {
             .map(|v| &**v)
             .unwrap_or_default()
     }
+
+    pub fn get_single_topic_partition(
+        &self,
+        topic_id: &uuid::Uuid,
+        partition_id: u32,
+    ) -> Option<&PartitionRecord> {
+        let all_partitions = self.get_topic_partitions(topic_id);
+        all_partitions
+            .iter()
+            .find(|p| p.partition_id == partition_id)
+    }
 }

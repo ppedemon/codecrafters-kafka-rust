@@ -2,6 +2,7 @@
 
 use crate::{
     broker::Broker,
+    metadata::Metadata,
     proto::{
         CompactArray, CompactString, Deserializable, Serializable, TaggedFields,
         constants::ErrorCode,
@@ -136,6 +137,19 @@ impl PartitionResponse {
             tag_buf: TaggedFields::default(),
         }
     }
+
+    fn ok(partition_index: i32) -> Self {
+        Self {
+            index: partition_index,
+            error_code: ErrorCode::Ok.as_i16(),
+            base_offset: 0,
+            log_append_time_ms: -1,
+            log_start_offset: 0,
+            record_errors: CompactArray::empty(),
+            error_message: CompactString::Null,
+            tag_buf: TaggedFields::default(),
+        }
+    }
 }
 
 struct Response {
@@ -199,28 +213,44 @@ impl ProduceResponse {
 }
 
 impl ProduceRequest {
-    pub async fn exec(&self, _broker: &Broker) -> Result<ProduceResponse> {
+    pub async fn exec(&self, broker: &Broker) -> Result<ProduceResponse> {
         let correlation_id = self.header.correlation_id;
 
         let CompactArray::NonNull(topic_data) = &self.topic_data else {
             return Ok(ProduceResponse::invalid(correlation_id));
         };
 
+        let metadata = Metadata::new(&broker.metadata_log_path).await?;
         let mut responses = Vec::with_capacity(topic_data.len());
+
         for topic in topic_data {
             let CompactString::NonNull(topic_name) = &topic.name else {
                 return Ok(ProduceResponse::invalid(correlation_id));
             };
 
+            let Some(topic_id) = metadata.get_topic_uuid(topic_name) else {
+                responses.push(Response::new(
+                    topic_name.to_string(),
+                    vec![PartitionResponse::not_found(0)],
+                ));
+                continue;
+            };
+
             let CompactArray::NonNull(partition_data) = &topic.partition_data else {
-                return Ok(ProduceResponse::invalid(correlation_id));
+                responses.push(Response::new(
+                    topic_name.to_string(),
+                    vec![PartitionResponse::not_found(0)],
+                ));
+                continue;
             };
 
             let mut partition_responses = Vec::with_capacity(partition_data.len());
             for partition in partition_data {
-              partition_responses.push(PartitionResponse::not_found(partition.index));
+                match metadata.get_single_topic_partition(topic_id, partition.index as u32) {
+                    None => partition_responses.push(PartitionResponse::not_found(partition.index)),
+                    Some(_) => partition_responses.push(PartitionResponse::ok(partition.index)),
+                }
             }
-
             responses.push(Response::new(topic_name.to_string(), partition_responses));
         }
 
